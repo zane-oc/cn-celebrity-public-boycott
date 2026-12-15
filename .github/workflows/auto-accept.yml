@@ -1,0 +1,51 @@
+name: 自动审核并收录
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: auto-accept-nominations
+  cancel-in-progress: false
+
+jobs:
+  auto-accept:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: 设置 Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: 自动审核三项字段
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          DECISION_FILE: /tmp/auto_accept_decision.json
+        run: python scripts/auto_accept.py
+      - name: 提交名单
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add LIST.md
+          if git diff --cached --quiet; then
+            echo "名单没有变化。"
+            exit 0
+          fi
+          git commit -m "feat: add nomination #${{ github.event.issue.number }}"
+          git pull --rebase origin main
+          git push origin HEAD:main
+      - name: 写入审核结果并关闭 Issue
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          DECISION_FILE: /tmp/auto_accept_decision.json
+        run: python scripts/auto_accept.py --finalize "$DECISION_FILE"

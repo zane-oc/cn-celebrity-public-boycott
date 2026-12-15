@@ -1,11 +1,1 @@
 blank_issues_enabled: false
-contact_links:
-  - name: 项目规则、收录标准与状态说明
-    url: https://github.com/zane-oc/cn-celebrity-public-boycott/blob/main/docs/review-standard.md
-    about: 提交前请先阅读：不是所有争议都会收录，提交也不等于入选。
-  - name: 隐私与安全规范
-    url: https://github.com/zane-oc/cn-celebrity-public-boycott/blob/main/docs/privacy-safety.md
-    about: 不要公开发布住址、电话、身份证号、人肉搜索、威胁或未经证实的犯罪指控。
-  - name: 纠错与申诉流程
-    url: https://github.com/zane-oc/cn-celebrity-public-boycott/blob/main/docs/corrections.md
-    about: 如何指出错误、补充上下文或申请复核。
