@@ -11,9 +11,9 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from auto_accept import (  # noqa: E402
     LABEL_ACCEPTED,
     LABEL_DUPLICATE,
+    LABEL_MANUAL_REVIEW,
     LABEL_PENDING,
     LABEL_PRIVACY,
-    LABEL_SEARCH_ERROR,
     append_row,
     make_row,
     matches_result,
@@ -122,19 +122,23 @@ class AutoAcceptTests(unittest.TestCase):
         self.assertIn("干了什么", decision["comment"])
         self.assertEqual(called, [])
 
-    def test_search_no_match_rejects(self) -> None:
+    def test_search_no_match_goes_to_manual_review(self) -> None:
         decision = review_issue(make_body(), ["提名"], 10, README_TEMPLATE, no_match)
-        self.assertEqual(decision["action"], "reject")
-        self.assertEqual(decision["labels_add"], [LABEL_PENDING])
+        self.assertEqual(decision["action"], "manual_review")
+        self.assertEqual(decision["labels_add"], [LABEL_MANUAL_REVIEW])
+        self.assertEqual(decision["assignees"], ["zane-oc"])
         self.assertFalse(decision["close"])
         self.assertIn("没有搜索到", decision["comment"])
+        self.assertIn("人工审核", decision["comment"])
 
-    def test_search_error_waits_for_retry(self) -> None:
+    def test_search_error_goes_to_manual_review(self) -> None:
         decision = review_issue(make_body(), ["提名"], 10, README_TEMPLATE, search_error)
-        self.assertEqual(decision["action"], "search_error")
-        self.assertEqual(decision["labels_add"], [LABEL_SEARCH_ERROR])
+        self.assertEqual(decision["action"], "manual_review")
+        self.assertEqual(decision["labels_add"], [LABEL_MANUAL_REVIEW])
+        self.assertEqual(decision["assignees"], ["zane-oc"])
         self.assertFalse(decision["close"])
-        self.assertIn("TAVILY_API_KEY", decision["comment"])
+        self.assertIn("自动搜索暂时不可用", decision["comment"])
+        self.assertIn("人工审核", decision["comment"])
 
     def test_result_matching_requires_person_location_and_action(self) -> None:
         values = {

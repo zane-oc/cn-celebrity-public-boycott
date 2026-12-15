@@ -27,7 +27,7 @@ LABEL_ACCEPTED = "已自动收录"
 LABEL_PENDING = "待补充"
 LABEL_DUPLICATE = "重复"
 LABEL_PRIVACY = "隐私风险"
-LABEL_SEARCH_ERROR = "待验证"
+LABEL_MANUAL_REVIEW = "待人工审核"
 FIELDS = ["时间", "地点", "人物", "干了什么"]
 MAX_LENGTHS = {"时间": 60, "地点": 100, "人物": 80, "干了什么": 300}
 TAVILY_ENDPOINT = "https://api.tavily.com/search"
@@ -40,6 +40,10 @@ def repo_name() -> str:
 
 def repo_url() -> str:
     return f"https://github.com/{repo_name()}"
+
+
+def manual_reviewer() -> str:
+    return repo_name().split("/", 1)[0]
 
 
 def clean(value: str) -> str:
@@ -252,15 +256,15 @@ def reject(
     *,
     close: bool = False,
 ) -> dict[str, Any]:
-    remove = [LABEL_ACCEPTED, LABEL_PRIVACY, LABEL_DUPLICATE, LABEL_SEARCH_ERROR]
-    if LABEL_SEARCH_ERROR in labels:
+    remove = [LABEL_ACCEPTED, LABEL_PRIVACY, LABEL_DUPLICATE, LABEL_MANUAL_REVIEW]
+    if LABEL_MANUAL_REVIEW in labels:
         remove = [LABEL_ACCEPTED, LABEL_PENDING, LABEL_PRIVACY, LABEL_DUPLICATE]
     elif LABEL_PENDING in labels:
-        remove = [LABEL_ACCEPTED, LABEL_PRIVACY, LABEL_DUPLICATE, LABEL_SEARCH_ERROR]
+        remove = [LABEL_ACCEPTED, LABEL_PRIVACY, LABEL_DUPLICATE, LABEL_MANUAL_REVIEW]
     elif LABEL_PRIVACY in labels:
-        remove = [LABEL_ACCEPTED, LABEL_PENDING, LABEL_DUPLICATE, LABEL_SEARCH_ERROR]
+        remove = [LABEL_ACCEPTED, LABEL_PENDING, LABEL_DUPLICATE, LABEL_MANUAL_REVIEW]
     elif LABEL_DUPLICATE in labels:
-        remove = [LABEL_ACCEPTED, LABEL_PENDING, LABEL_PRIVACY, LABEL_SEARCH_ERROR]
+        remove = [LABEL_ACCEPTED, LABEL_PENDING, LABEL_PRIVACY, LABEL_MANUAL_REVIEW]
     return {
         "action": action,
         "reason": reason,
@@ -356,7 +360,7 @@ def review_issue(
                     + f"\n已收录到 [README 名单]({repo_url()}/blob/main/README.md)，无需重复提交。"
                 ),
                 "labels_add": [LABEL_ACCEPTED],
-                "labels_remove": [LABEL_PENDING, LABEL_PRIVACY, LABEL_DUPLICATE, LABEL_SEARCH_ERROR],
+                "labels_remove": [LABEL_PENDING, LABEL_PRIVACY, LABEL_DUPLICATE, LABEL_MANUAL_REVIEW],
                 "close": True,
                 "values": values,
             }
@@ -375,20 +379,20 @@ def review_issue(
     verification = verify_event(values)
     if not verification.get("ok"):
         if verification.get("error"):
-            return reject(
-                "search_error",
-                "自动搜索暂时不可用",
-                "未通过自动审核：自动搜索暂时不可用，未收录。请稍后编辑或重新打开本 Issue 重试；如持续失败，维护者需要配置 TAVILY_API_KEY。",
-                [LABEL_SEARCH_ERROR],
-                values,
-            )
-        return reject(
-            "reject",
-            "未找到相符信息",
-            "未通过自动审核：没有搜索到与“时间、地点、人物、干了什么”相符的公开结果，未收录。请把“干了什么”写得更具体，或稍后重试。",
-            [LABEL_PENDING],
+            detail = "自动搜索暂时不可用"
+            reason = "自动搜索暂时不可用，转人工审核"
+        else:
+            detail = "没有搜索到与“时间、地点、人物、干了什么”相符的公开结果"
+            reason = "未找到相符公开结果，转人工审核"
+        decision = reject(
+            "manual_review",
+            reason,
+            f"未通过自动审核：{detail}，已转人工审核，暂不收录。请 @{manual_reviewer()} 人工检查本 Issue。",
+            [LABEL_MANUAL_REVIEW],
             values,
         )
+        decision["assignees"] = [manual_reviewer()]
+        return decision
 
     evidence_lines = []
     for source in verification.get("sources", [])[:2]:
@@ -410,7 +414,7 @@ def review_issue(
             + "\n自动审核检查四项字段、格式、隐私、重复，并通过 Tavily 搜索核对；不保证内容完全真实。"
         ),
         "labels_add": [LABEL_ACCEPTED],
-        "labels_remove": [LABEL_PENDING, LABEL_PRIVACY, LABEL_DUPLICATE, LABEL_SEARCH_ERROR],
+        "labels_remove": [LABEL_PENDING, LABEL_PRIVACY, LABEL_DUPLICATE, LABEL_MANUAL_REVIEW],
         "close": True,
         "values": values,
         "row": make_row(
@@ -509,6 +513,13 @@ def finalize(token: str, issue_number: int, decision: dict[str, Any]) -> None:
     )
     if decision.get("comment"):
         upsert_comment(token, issue_number, decision["comment"])
+    if decision.get("assignees"):
+        api_request(
+            "PATCH",
+            f"/repos/{repo_name()}/issues/{issue_number}",
+            token,
+            {"assignees": decision["assignees"]},
+        )
     if decision.get("close"):
         api_request(
             "PATCH",
