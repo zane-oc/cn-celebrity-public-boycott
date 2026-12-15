@@ -239,8 +239,7 @@ def review_issue(body: str, labels: list[str], issue_number: int, list_text: str
             "duplicate",
             f"与 Issue #{row['issue']} 重复",
             (
-                MARKER
-                + f"\n与已有条目重复：[#{row['issue']}]({repo_url()}/issues/{row['issue']})。"
+                f"与已有条目重复：[#{row['issue']}]({repo_url()}/issues/{row['issue']})。"
                 "不再重复收录，本 Issue 自动关闭。"
             ),
             [LABEL_DUPLICATE],
