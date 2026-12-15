@@ -1,0 +1,41 @@
+version: 1
+labels:
+  - name: 提名
+    color: 1d76db
+    description: 新提名，等待资料核查与公众共识评估。
+  - name: 证据补充
+    color: 0e8a16
+    description: 补充公开来源、事实或证据。
+  - name: 当事人回应
+    color: 5319e7
+    description: 当事人、机构或其代理人的公开回应。
+  - name: 纠错申诉
+    color: d93f0b
+    description: 对已有提名或档案提出事实纠错、补充上下文或状态复核。
+  - name: 状态更新
+    color: fbca04
+    description: 建议更新争议状态并提供依据。
+  - name: 待人工核查
+    color: bfd4f2
+    description: 自动形式检查已通过，等待维护者进行实质核查；不代表收录。
+  - name: 证据不完整
+    color: e99695
+    description: 必要字段或独立来源不足，需补充后再审核。
+  - name: 可能重复
+    color: d4c5f9
+    description: 自动检索发现可能相关的既有议题，待人工确认是否合并。
+  - name: 隐私风险
+    color: b60205
+    description: 自动扫描发现疑似手机号、身份证号等隐私信息，需立即移除。
+  - name: 线索待核查
+    color: fef2c0
+    description: 自动监控产生的公开信息线索，未经核实，不构成收录或指控。
+  - name: 维护周报
+    color: c5def5
+    description: 自动化生成的每周维护报告。
+  - name: 链接待核查
+    color: e4e669
+    description: 来源链接有效性检查发现失效或不可达，需人工复核与替换存档。
+  - name: 待复核
+    color: f9d0c4
+    description: 已有档案或提名到达复核时间，或出现需要复核的新进展。

@@ -1,0 +1,106 @@
+name: 新提名｜New nomination
+description: 提交一个新的中国娱乐圈公众抵制争议线索。提交不等于收录。
+title: "[提名] "
+labels:
+  - 提名
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **提交前请先搜索**现有 Issues 和仓库索引，避免重复。请只填写公开、可追溯的信息；不要发布私人住址、电话号码、身份证号、人肉搜索、威胁、辱骂或未经证实的违法犯罪指控。
+
+        本项目不是官方名单。只有在完成独立核查并确认公众共识后，事件才可能进入正式档案。一般批评、单个帖子或少数网友意见不足以收录。
+  - type: input
+    id: subject
+    attributes:
+      label: 人物或机构
+      description: 姓名或机构全称；涉及多个对象时，请说明各自角色和抵制指向。
+      placeholder: 例：某演员 / 某影视公司
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: 类别
+      options:
+        - 个人
+        - 机构
+        - 作品或项目
+    validations:
+      required: true
+  - type: textarea
+    id: event
+    attributes:
+      label: 争议事件
+      description: 发生了什么？何时、何地、在什么公开场合？请用中性语言描述。
+      placeholder: 说明事件经过、原话或行为，以及它为什么成为公共争议。
+    validations:
+      required: true
+  - type: input
+    id: date
+    attributes:
+      label: 事件发生时间
+      description: 尽量使用 YYYY-MM-DD；不确定时写大致时间并说明依据。
+      placeholder: "YYYY-MM-DD"
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: 公开来源
+      description: 至少两个独立来源；每个来源写清发布者、发布日期、链接，以及是原创还是转载。同一篇稿件的多个转载不算独立来源。
+      placeholder: |
+        1. 发布者，YYYY-MM-DD，标题/链接（原创）
+        2. 发布者，YYYY-MM-DD，标题/链接（独立报道）
+    validations:
+      required: true
+  - type: textarea
+    id: facts
+    attributes:
+      label: 可核实事实
+      description: 只写有直接材料或可靠来源支持的事实，并说明对应的来源。
+    validations:
+      required: true
+  - type: textarea
+    id: criticism
+    attributes:
+      label: 公众主要批评
+      description: 批评的具体内容、指向和主要理由。
+    validations:
+      required: true
+  - type: textarea
+    id: boycott
+    attributes:
+      label: 公众抵制表达
+      description: 谁在什么平台提出了什么明确诉求、采取了什么行动？一般批评不等于抵制；单个网友的抵制声明不等于共识。
+      placeholder: 请给出可公开回溯的链接/材料、诉求内容、涉及对象和任何可核实的行动后果。
+    validations:
+      required: true
+  - type: input
+    id: channels
+    attributes:
+      label: 公开讨论渠道
+      description: 列出不同平台、媒体、组织或独立主体，并说明讨论持续时间和规模；不要把转载或同一群体的重复发帖重复计数。
+    validations:
+      required: true
+  - type: textarea
+    id: counter
+    attributes:
+      label: 反证、不同意见或当事人回应（如有）
+      description: 请说明你是否搜索过支持性表达、澄清、反驳或回应。没有也请写明已搜索。
+  - type: textarea
+    id: limits
+    attributes:
+      label: 证据局限
+      description: 是否有链接失效、截图缺少上下文、样本偏差、刷量嫌疑或无法核实的部分？
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 提交确认
+      options:
+        - label: 我提供的内容来自公开渠道，不包含私人住址、电话号码、身份证号、人肉搜索、威胁、辱骂或其他隐私信息。
+          required: true
+        - label: 我理解提交不等于收录，最终由维护者按项目规则独立审核，且不保证按我的期望处理。
+          required: true
+        - label: 我确认不是以重复提交、刷量、组织化水军或冒充身份的方式制造公众共识。
+          required: true

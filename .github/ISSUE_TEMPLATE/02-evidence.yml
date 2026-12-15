@@ -1,0 +1,77 @@
+name: 补充公开证据｜Add evidence
+description: 为已有提名/档案补充可公开核实的来源、事实或上下文。
+title: "[证据] "
+labels:
+  - 证据补充
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请优先提供原始材料或独立报道，说明它具体证明什么，以及是否与其他来源同一稿件/同一群体。不要在公开 Issue 中粘贴私人联系方式、身份证号或敏感隐私。
+  - type: input
+    id: related
+    attributes:
+      label: 关联档案或提名
+      description: 档案链接、Issue 编号，或填写“新线索”。
+    validations:
+      required: true
+  - type: textarea
+    id: urls
+    attributes:
+      label: 来源链接
+      description: 公开可访问的 URL；优先原始材料。不要提交付费墙绕过、需要登录或私密群组内容。
+    validations:
+      required: true
+  - type: input
+    id: published
+    attributes:
+      label: 来源发布日期
+      description: "YYYY-MM-DD；不确定请说明。"
+      placeholder: "YYYY-MM-DD"
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 来源类型
+      options:
+        - 原始文件/官方公告
+        - 媒体报道
+        - 当事人或机构声明
+        - 评论/观点
+        - 公开讨论
+        - 官方数据
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: proves
+    attributes:
+      label: 证明内容
+      description: 这条来源具体证明哪一项事实、回应或公众反应？
+    validations:
+      required: true
+  - type: textarea
+    id: quote
+    attributes:
+      label: 来源原文摘录（可选）
+      description: 只摘录必要片段，保留上下文；不要整篇转载。
+  - type: textarea
+    id: independence
+    attributes:
+      label: 来源独立性说明
+      description: 该来源是否原创？是否与其他来源同一稿件、同一集团、同一群体或同一作者？
+  - type: textarea
+    id: limits
+    attributes:
+      label: 反证或限制
+      description: 该来源的局限、可能偏差、是否与已有证据冲突。
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 提交确认
+      options:
+        - label: 来源公开可追溯，不包含个人敏感信息。
+          required: true
+        - label: 我理解维护者会核对来源内容与独立性，补充证据不等于自动改变档案结论。
+          required: true

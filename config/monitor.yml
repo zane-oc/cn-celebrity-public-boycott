@@ -1,0 +1,57 @@
+version: 1
+# 本文件只配置无需密钥、允许程序读取的公开 RSS 源。
+# 不配置搜索引擎抓取、非官方平台接口或需要登录的社交平台。
+feeds:
+  - name: 中国新闻网·即时新闻
+    url: https://www.chinanews.com.cn/rss/scroll-news.xml
+  - name: 中国新闻网·娱乐
+    url: https://www.chinanews.com.cn/rss/ent.xml
+  - name: BBC 中文
+    url: https://feeds.bbci.co.uk/zhongwen/simp/rss.xml
+  - name: 36氪
+    url: https://www.36kr.com/feed
+boycott_terms:
+  - 抵制
+  - 拒看
+  - 拒买
+  - 拒绝购买
+  - 退票
+  - 退捐
+  - 暂停捐赠
+  - 停止捐赠
+  - 取消关注
+  - 脱粉
+entertainment_terms:
+  - 明星
+  - 演员
+  - 歌手
+  - 艺人
+  - 导演
+  - 偶像
+  - 电影
+  - 电视剧
+  - 剧集
+  - 综艺
+  - 演唱会
+  - 代言
+  - 票房
+  - 粉丝
+  - 娱乐圈
+  - 文娱
+  - 短剧
+exclude_terms:
+  - 抵制日货
+  - 抵制美货
+  - 抵制韩货
+  - 抵制彩礼
+  - 抵制校园暴力
+  - 抵制网络暴力
+  - 抵制酒驾
+  - 抵制毒品
+  - 抵制盗版
+  - 抵制代拍
+  - 抵制私生
+  - 抵制黄牛
+max_age_days: 14
+max_candidates_per_item: 1
+max_candidates_per_issue: 15
