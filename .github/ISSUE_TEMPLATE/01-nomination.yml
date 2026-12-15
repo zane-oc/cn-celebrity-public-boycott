@@ -1,12 +1,12 @@
-name: 网友提名
-description: 只填时间、地点、人物、干了什么，提交后自动审核。
-title: "[提名] "
+name: 公众提名
+description: 填写时间、地点、人物、干了什么，提交后自动审核。
+title: "[公众提名] "
 labels:
   - 提名
 body:
   - type: markdown
     attributes:
-      value: "只填四项，提交后自动审核；通过即收录，不人工审核。"
+      value: "只填四项，提交后自动审核。"
   - type: input
     id: time
     attributes:
