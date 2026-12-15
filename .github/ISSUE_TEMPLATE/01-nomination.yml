@@ -1,19 +1,12 @@
 name: 网友提名
-description: 只填人物、时间、地点，提交后自动审核。
+description: 只填时间、地点、人物、干了什么，提交后自动审核。
 title: "[提名] "
 labels:
   - 提名
 body:
   - type: markdown
     attributes:
-      value: "只填三项，提交后自动审核；通过即收录，不人工审核。"
-  - type: input
-    id: person
-    attributes:
-      label: 人物
-      placeholder: 例：韩红
-    validations:
-      required: true
+      value: "只填四项，提交后自动审核；通过即收录，不人工审核。"
   - type: input
     id: time
     attributes:
@@ -26,5 +19,19 @@ body:
     attributes:
       label: 地点
       placeholder: 例：北京某活动
+    validations:
+      required: true
+  - type: input
+    id: person
+    attributes:
+      label: 人物
+      placeholder: 例：某演员
+    validations:
+      required: true
+  - type: textarea
+    id: action
+    attributes:
+      label: 干了什么
+      placeholder: 例：在公开活动上发表某言论
     validations:
       required: true

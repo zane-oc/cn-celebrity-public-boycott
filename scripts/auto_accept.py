@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Automatically review a three-field nomination and append it to LIST.md.
+"""Automatically review a four-field nomination and add it to README.md.
 
 Only checks form completeness, basic format, obvious privacy risks and exact
 duplicates. It does not verify facts or public consensus.
@@ -19,23 +19,16 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-LIST_PATH = ROOT / "LIST.md"
+README_PATH = ROOT / "README.md"
 MARKER = "<!-- auto-accept -->"
-LABEL_NOMINATION = "提名"
+START_MARKER = "<!-- LIST:START -->"
+END_MARKER = "<!-- LIST:END -->"
 LABEL_ACCEPTED = "已自动收录"
 LABEL_PENDING = "待补充"
 LABEL_DUPLICATE = "重复"
 LABEL_PRIVACY = "隐私风险"
-FIELDS = ["人物", "时间", "地点"]
-MAX_LENGTHS = {"人物": 80, "时间": 60, "地点": 100}
-
-LIST_HEADER = """# 名单
-
-> 网友提交、自动收录、未核实。只记录人物、时间、地点，不构成事实认定，也不代表本仓库赞同任何抵制。请勿提交隐私信息。
-
-| 人物 | 时间 | 地点 | 提名 |
-|---|---|---|---|
-"""
+FIELDS = ["时间", "地点", "人物", "干了什么"]
+MAX_LENGTHS = {"时间": 60, "地点": 100, "人物": 80, "干了什么": 300}
 
 
 def repo_name() -> str:
@@ -82,23 +75,36 @@ def parse_form_fields(body: str) -> dict[str, str]:
     return fields
 
 
-def parse_rows(list_text: str) -> list[dict[str, Any]]:
+def table_block(readme_text: str) -> str:
+    start = readme_text.find(START_MARKER)
+    if start == -1:
+        raise ValueError("README.md 缺少名单起始标记")
+    end = readme_text.find(END_MARKER, start + len(START_MARKER))
+    if end == -1:
+        raise ValueError("README.md 缺少名单结束标记")
+    return readme_text[start + len(START_MARKER) : end]
+
+
+def parse_rows(readme_text: str) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
-    for line in list_text.splitlines():
+    for line in table_block(readme_text).splitlines():
         stripped = line.strip()
         if not stripped.startswith("|"):
             continue
         cells = [cell.strip() for cell in stripped.strip("|").split("|")]
         if len(cells) < 4:
             continue
-        if cells[0] == "人物" or set(cells[0]) <= set("-: "):
+        if cells[0] == "时间" or set(cells[0]) <= set("-: "):
             continue
-        issue_match = re.search(r"#(\d+)", cells[3])
+        person_cell = cells[2]
+        issue_match = re.search(r"<!--\s*issue:(\d+)\s*-->", person_cell)
+        person = re.sub(r"<!--\s*issue:\d+\s*-->", "", person_cell).strip()
         rows.append(
             {
-                "人物": cells[0],
-                "时间": cells[1],
-                "地点": cells[2],
+                "时间": cells[0],
+                "地点": cells[1],
+                "人物": person,
+                "干了什么": cells[3],
                 "issue": int(issue_match.group(1)) if issue_match else None,
             }
         )
@@ -109,19 +115,26 @@ def display_cell(value: str) -> str:
     return clean(value).replace("|", "｜")
 
 
-def make_row(person: str, time_text: str, place: str, issue_number: int) -> str:
+def make_row(time_text: str, place: str, person: str, action: str, issue_number: int) -> str:
     return (
-        f"| {display_cell(person)} | {display_cell(time_text)} | {display_cell(place)} | "
-        f"[#{issue_number}]({repo_url()}/issues/{issue_number}) |\n"
+        f"| {display_cell(time_text)} | {display_cell(place)} | "
+        f"{display_cell(person)} <!-- issue:{issue_number} --> | {display_cell(action)} |"
     )
 
 
-def append_row(list_text: str, row: str) -> str:
-    if not list_text.strip():
-        list_text = LIST_HEADER
-    if not list_text.endswith("\n"):
-        list_text += "\n"
-    return list_text + row
+def append_row(readme_text: str, row: str) -> str:
+    start = readme_text.find(START_MARKER)
+    end = readme_text.find(END_MARKER, start + len(START_MARKER))
+    if start == -1 or end == -1:
+        raise ValueError("README.md 缺少名单区块标记")
+    block = table_block(readme_text).strip("\n")
+    new_block = block + "\n" + row.strip("\n") + "\n"
+    return (
+        readme_text[: start + len(START_MARKER)]
+        + "\n"
+        + new_block
+        + readme_text[end:]
+    )
 
 
 def reject(
@@ -131,11 +144,9 @@ def reject(
     labels: list[str],
     values: dict[str, str] | None = None,
     *,
-    remove: list[str] | None = None,
     close: bool = False,
 ) -> dict[str, Any]:
-    if remove is None:
-        remove = [LABEL_ACCEPTED, LABEL_PRIVACY, LABEL_DUPLICATE]
+    remove = [LABEL_ACCEPTED, LABEL_PRIVACY, LABEL_DUPLICATE]
     if LABEL_PENDING in labels:
         remove = [LABEL_ACCEPTED, LABEL_PRIVACY, LABEL_DUPLICATE]
     elif LABEL_PRIVACY in labels:
@@ -153,7 +164,7 @@ def reject(
     }
 
 
-def review_issue(body: str, labels: list[str], issue_number: int, list_text: str) -> dict[str, Any]:
+def review_issue(body: str, labels: list[str], issue_number: int, readme_text: str) -> dict[str, Any]:
     if LABEL_ACCEPTED in labels:
         return {
             "action": "skip",
@@ -202,7 +213,7 @@ def review_issue(body: str, labels: list[str], issue_number: int, list_text: str
         return reject(
             "reject",
             "含网址",
-            "未通过自动审核：人物、时间、地点中不要填写网址。请只填三项内容后重试。",
+            "未通过自动审核：时间、地点、人物、干了什么中不要填写网址。请只填四项内容后重试。",
             [LABEL_PENDING],
             values,
         )
@@ -218,7 +229,7 @@ def review_issue(body: str, labels: list[str], issue_number: int, list_text: str
         )
 
     key = tuple(normalize_key(values[name]) for name in FIELDS)
-    for row in parse_rows(list_text):
+    for row in parse_rows(readme_text):
         row_key = tuple(normalize_key(row[name]) for name in FIELDS)
         if row_key != key:
             continue
@@ -228,7 +239,7 @@ def review_issue(body: str, labels: list[str], issue_number: int, list_text: str
                 "reason": "本 Issue 已收录",
                 "comment": (
                     MARKER
-                    + f"\n已收录到 [名单]({repo_url()}/blob/main/LIST.md)，无需重复提交。"
+                    + f"\n已收录到 [README 名单]({repo_url()}/blob/main/README.md)，无需重复提交。"
                 ),
                 "labels_add": [LABEL_ACCEPTED],
                 "labels_remove": [LABEL_PENDING, LABEL_PRIVACY, LABEL_DUPLICATE],
@@ -252,14 +263,20 @@ def review_issue(body: str, labels: list[str], issue_number: int, list_text: str
         "reason": "自动审核通过",
         "comment": (
             MARKER
-            + f"\n已自动收录到 [名单]({repo_url()}/blob/main/LIST.md)。"
-            "自动审核只检查三项字段、长度、隐私和重复，不核实内容真实性。"
+            + f"\n已自动收录到 [README 名单]({repo_url()}/blob/main/README.md)。"
+            "自动审核只检查四项字段、长度、隐私和重复，不核实内容真实性。"
         ),
         "labels_add": [LABEL_ACCEPTED],
         "labels_remove": [LABEL_PENDING, LABEL_PRIVACY, LABEL_DUPLICATE],
         "close": True,
         "values": values,
-        "row": make_row(values["人物"], values["时间"], values["地点"], issue_number),
+        "row": make_row(
+            values["时间"],
+            values["地点"],
+            values["人物"],
+            values["干了什么"],
+            issue_number,
+        ),
     }
 
 
@@ -383,14 +400,17 @@ def main() -> int:
 
     issue = fetch_issue(token, issue_number)
     labels = [label["name"] for label in issue.get("labels", []) if isinstance(label, dict)]
-    list_text = LIST_PATH.read_text(encoding="utf-8") if LIST_PATH.exists() else LIST_HEADER
-    decision = review_issue(issue.get("body") or "", labels, issue_number, list_text)
+    if not README_PATH.exists():
+        print("README.md 不存在", file=sys.stderr)
+        return 1
+    readme_text = README_PATH.read_text(encoding="utf-8")
+    decision = review_issue(issue.get("body") or "", labels, issue_number, readme_text)
 
     if decision["action"] == "accepted":
-        LIST_PATH.write_text(append_row(list_text, decision["row"]), encoding="utf-8")
-        print(f"Issue #{issue_number}: 自动审核通过，写入 LIST.md")
+        README_PATH.write_text(append_row(readme_text, decision["row"]), encoding="utf-8")
+        print(f"Issue #{issue_number}: 自动审核通过，写入 README.md")
     elif decision["action"] == "accepted_existing":
-        print(f"Issue #{issue_number}: LIST.md 中已有该 Issue，补全标签并关闭")
+        print(f"Issue #{issue_number}: README.md 中已有该 Issue，补全标签并关闭")
     elif decision["action"] == "skip":
         print(f"Issue #{issue_number}: 已自动收录，跳过")
     else:
