@@ -291,7 +291,7 @@ def main() -> int:
 
     print(
         f"抓取 {len(config.get('feeds', []))} 个源，{total_entries} 条条目；"
-        f"匹配且超出时限内 {matched_entries} 条；新线索 {len(candidates)} 条；本次发布 {len(selected)} 条"
+        f"时限内匹配 {matched_entries} 条；新线索 {len(candidates)} 条；本次发布 {len(selected)} 条"
     )
     for item in selected:
         print(f"  [{item['published_at']}] {item['title']} — {item['url']}")
