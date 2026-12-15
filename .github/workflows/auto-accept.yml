@@ -27,6 +27,7 @@ jobs:
       - name: 自动审核并提交名单
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           DECISION_FILE: /tmp/auto_accept_decision.json
         run: |

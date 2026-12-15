@@ -27,8 +27,11 @@ LABEL_ACCEPTED = "已自动收录"
 LABEL_PENDING = "待补充"
 LABEL_DUPLICATE = "重复"
 LABEL_PRIVACY = "隐私风险"
+LABEL_SEARCH_ERROR = "待验证"
 FIELDS = ["时间", "地点", "人物", "干了什么"]
 MAX_LENGTHS = {"时间": 60, "地点": 100, "人物": 80, "干了什么": 300}
+TAVILY_ENDPOINT = "https://api.tavily.com/search"
+ACTION_STOP_CHARS = "的在和与及于为把被将就也都而或等其了着过"
 
 
 def repo_name() -> str:
@@ -57,6 +60,109 @@ def privacy_findings(text: str) -> list[str]:
         ("GitHub 令牌", r"\bgithub_pat_[A-Za-z0-9_]{30,}\b"),
     ]
     return [name for name, pattern in patterns if re.search(pattern, text)]
+
+
+def normalized_text(text: str) -> str:
+    return re.sub(r"[\W_]+", "", clean(text), flags=re.UNICODE)
+
+
+def bigrams(text: str, *, drop_stop_chars: bool = False) -> set[str]:
+    value = normalized_text(text)
+    if drop_stop_chars:
+        value = re.sub(f"[{re.escape(ACTION_STOP_CHARS)}]", "", value)
+    if len(value) <= 1:
+        return {value} if value else set()
+    return {value[index : index + 2] for index in range(len(value) - 1)}
+
+
+def overlap_ratio(needles: set[str], haystack: set[str]) -> float:
+    if not needles:
+        return 0.0
+    return len(needles & haystack) / len(needles)
+
+
+def matches_result(values: dict[str, str], result: dict[str, Any]) -> bool:
+    """Return True when a search result appears to describe the submitted event."""
+    text = normalized_text(f"{result.get('title', '')} {result.get('content', '')}")
+    person = normalized_text(values["人物"])
+    if not person or person not in text:
+        return False
+    text_bigrams = {
+        text[index : index + 2] for index in range(len(text) - 1)
+    }
+    action_overlap = overlap_ratio(
+        bigrams(values["干了什么"], drop_stop_chars=True),
+        text_bigrams,
+    )
+    location_overlap = overlap_ratio(
+        bigrams(values["地点"], drop_stop_chars=True),
+        text_bigrams,
+    )
+    return action_overlap >= 0.2 and location_overlap >= 0.2
+
+
+def search_tavily(values: dict[str, str]) -> dict[str, Any]:
+    """Search Tavily for the four-field event. Returns a normalized result."""
+    query = " ".join(values[name] for name in FIELDS)
+    payload = {
+        "query": query,
+        "search_depth": "basic",
+        "max_results": 5,
+        "country": "china",
+        "language": "zh-cn",
+        "include_answer": False,
+        "include_usage": True,
+    }
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": "dsh-go-public-archive",
+    }
+    api_key = os.environ.get("TAVILY_API_KEY", "").strip()
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    else:
+        headers["X-Tavily-Access-Mode"] = "keyless"
+    request = urllib.request.Request(
+        TAVILY_ENDPOINT,
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers=headers,
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=40) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Tavily HTTP {exc.code}: {raw[:300]}") from exc
+    except Exception as exc:
+        raise RuntimeError(f"Tavily 请求失败：{type(exc).__name__}: {exc}") from exc
+
+    matched = [
+        result
+        for result in (data.get("results") or [])
+        if matches_result(values, result)
+    ]
+    if not matched:
+        return {"ok": False, "sources": [], "reason": "没有找到与四项内容相符的搜索结果"}
+    matched.sort(key=lambda item: float(item.get("score") or 0), reverse=True)
+    sources = [
+        {
+            "title": str(item.get("title") or "未命名来源"),
+            "url": str(item.get("url") or ""),
+        }
+        for item in matched[:2]
+        if item.get("url")
+    ]
+    return {"ok": True, "sources": sources, "reason": "搜索到相符的公开结果"}
+
+
+def verify_tavily(values: dict[str, str]) -> dict[str, Any]:
+    """Adapter used by review_issue; converts search failures into a safe state."""
+    try:
+        return search_tavily(values)
+    except Exception as exc:
+        print(f"Tavily 搜索异常：{exc}", file=sys.stderr)
+        return {"ok": False, "sources": [], "error": str(exc)}
 
 
 def parse_form_fields(body: str) -> dict[str, str]:
@@ -146,13 +252,15 @@ def reject(
     *,
     close: bool = False,
 ) -> dict[str, Any]:
-    remove = [LABEL_ACCEPTED, LABEL_PRIVACY, LABEL_DUPLICATE]
-    if LABEL_PENDING in labels:
-        remove = [LABEL_ACCEPTED, LABEL_PRIVACY, LABEL_DUPLICATE]
+    remove = [LABEL_ACCEPTED, LABEL_PRIVACY, LABEL_DUPLICATE, LABEL_SEARCH_ERROR]
+    if LABEL_SEARCH_ERROR in labels:
+        remove = [LABEL_ACCEPTED, LABEL_PENDING, LABEL_PRIVACY, LABEL_DUPLICATE]
+    elif LABEL_PENDING in labels:
+        remove = [LABEL_ACCEPTED, LABEL_PRIVACY, LABEL_DUPLICATE, LABEL_SEARCH_ERROR]
     elif LABEL_PRIVACY in labels:
-        remove = [LABEL_ACCEPTED, LABEL_PENDING, LABEL_DUPLICATE]
+        remove = [LABEL_ACCEPTED, LABEL_PENDING, LABEL_DUPLICATE, LABEL_SEARCH_ERROR]
     elif LABEL_DUPLICATE in labels:
-        remove = [LABEL_ACCEPTED, LABEL_PENDING, LABEL_PRIVACY]
+        remove = [LABEL_ACCEPTED, LABEL_PENDING, LABEL_PRIVACY, LABEL_SEARCH_ERROR]
     return {
         "action": action,
         "reason": reason,
@@ -164,7 +272,13 @@ def reject(
     }
 
 
-def review_issue(body: str, labels: list[str], issue_number: int, readme_text: str) -> dict[str, Any]:
+def review_issue(
+    body: str,
+    labels: list[str],
+    issue_number: int,
+    readme_text: str,
+    verify_event: Any,
+) -> dict[str, Any]:
     if LABEL_ACCEPTED in labels:
         return {
             "action": "skip",
@@ -242,7 +356,7 @@ def review_issue(body: str, labels: list[str], issue_number: int, readme_text: s
                     + f"\n已收录到 [README 名单]({repo_url()}/blob/main/README.md)，无需重复提交。"
                 ),
                 "labels_add": [LABEL_ACCEPTED],
-                "labels_remove": [LABEL_PENDING, LABEL_PRIVACY, LABEL_DUPLICATE],
+                "labels_remove": [LABEL_PENDING, LABEL_PRIVACY, LABEL_DUPLICATE, LABEL_SEARCH_ERROR],
                 "close": True,
                 "values": values,
             }
@@ -258,16 +372,45 @@ def review_issue(body: str, labels: list[str], issue_number: int, readme_text: s
             close=True,
         )
 
+    verification = verify_event(values)
+    if not verification.get("ok"):
+        if verification.get("error"):
+            return reject(
+                "search_error",
+                "自动搜索暂时不可用",
+                "未通过自动审核：自动搜索暂时不可用，未收录。请稍后编辑或重新打开本 Issue 重试；如持续失败，维护者需要配置 TAVILY_API_KEY。",
+                [LABEL_SEARCH_ERROR],
+                values,
+            )
+        return reject(
+            "reject",
+            "未找到相符信息",
+            "未通过自动审核：没有搜索到与“时间、地点、人物、干了什么”相符的公开结果，未收录。请把“干了什么”写得更具体，或稍后重试。",
+            [LABEL_PENDING],
+            values,
+        )
+
+    evidence_lines = []
+    for source in verification.get("sources", [])[:2]:
+        title = str(source.get("title") or "搜索来源").replace("[", "【").replace("]", "】")
+        url = str(source.get("url") or "")
+        if url:
+            evidence_lines.append(f"- [{title}]({url})")
+    evidence = "\n".join(evidence_lines)
+    if evidence:
+        evidence = "\n搜索依据：\n" + evidence
+
     return {
         "action": "accepted",
         "reason": "自动审核通过",
         "comment": (
             MARKER
             + f"\n已自动收录到 [README 名单]({repo_url()}/blob/main/README.md)。"
-            "自动审核只检查四项字段、长度、隐私和重复，不核实内容真实性。"
+            + evidence
+            + "\n自动审核检查四项字段、格式、隐私、重复，并通过 Tavily 搜索核对；不保证内容完全真实。"
         ),
         "labels_add": [LABEL_ACCEPTED],
-        "labels_remove": [LABEL_PENDING, LABEL_PRIVACY, LABEL_DUPLICATE],
+        "labels_remove": [LABEL_PENDING, LABEL_PRIVACY, LABEL_DUPLICATE, LABEL_SEARCH_ERROR],
         "close": True,
         "values": values,
         "row": make_row(
@@ -404,7 +547,13 @@ def main() -> int:
         print("README.md 不存在", file=sys.stderr)
         return 1
     readme_text = README_PATH.read_text(encoding="utf-8")
-    decision = review_issue(issue.get("body") or "", labels, issue_number, readme_text)
+    decision = review_issue(
+        issue.get("body") or "",
+        labels,
+        issue_number,
+        readme_text,
+        verify_tavily,
+    )
 
     if decision["action"] == "accepted":
         README_PATH.write_text(append_row(readme_text, decision["row"]), encoding="utf-8")

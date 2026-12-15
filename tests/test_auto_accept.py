@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -12,11 +13,14 @@ from auto_accept import (  # noqa: E402
     LABEL_DUPLICATE,
     LABEL_PENDING,
     LABEL_PRIVACY,
+    LABEL_SEARCH_ERROR,
     append_row,
     make_row,
+    matches_result,
     parse_form_fields,
     parse_rows,
     review_issue,
+    search_tavily,
 )
 
 README_TEMPLATE = """# 测试
@@ -28,6 +32,22 @@ README_TEMPLATE = """# 测试
 
 ## 其他
 """
+
+
+class FakeResponse:
+    def __init__(self, payload: dict) -> None:
+        self.payload = payload
+
+    def read(self) -> bytes:
+        import json
+
+        return json.dumps(self.payload).encode("utf-8")
+
+    def __enter__(self) -> "FakeResponse":
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        return None
 
 
 def make_body(
@@ -44,6 +64,24 @@ def make_body(
     )
 
 
+def verified(values: dict[str, str]) -> dict:
+    return {
+        "ok": True,
+        "sources": [
+            {"title": "测试报道", "url": "https://example.org/news"},
+        ],
+        "reason": "搜索到相符的公开结果",
+    }
+
+
+def no_match(values: dict[str, str]) -> dict:
+    return {"ok": False, "sources": [], "reason": "没有找到与四项内容相符的搜索结果"}
+
+
+def search_error(values: dict[str, str]) -> dict:
+    return {"ok": False, "sources": [], "error": "Tavily HTTP 429"}
+
+
 class AutoAcceptTests(unittest.TestCase):
     def test_parse_four_fields(self) -> None:
         fields = parse_form_fields(make_body("2026-01-02", "上海", "甲", "做了某件事"))
@@ -53,11 +91,13 @@ class AutoAcceptTests(unittest.TestCase):
         self.assertEqual(fields["干了什么"], "做了某件事")
 
     def test_valid_nomination_is_added_to_readme(self) -> None:
-        decision = review_issue(make_body(), ["提名"], 10, README_TEMPLATE)
+        decision = review_issue(make_body(), ["提名"], 10, README_TEMPLATE, verified)
         self.assertEqual(decision["action"], "accepted")
         self.assertIn("测试人物", decision["row"])
         self.assertEqual(decision["labels_add"], [LABEL_ACCEPTED])
         self.assertTrue(decision["close"])
+        self.assertIn("搜索依据", decision["comment"])
+        self.assertIn("https://example.org/news", decision["comment"])
         updated = append_row(README_TEMPLATE, decision["row"])
         rows = parse_rows(updated)
         self.assertEqual(len(rows), 1)
@@ -67,13 +107,113 @@ class AutoAcceptTests(unittest.TestCase):
         self.assertIn("# 测试", updated)
         self.assertIn("## 其他", updated)
 
-    def test_missing_field_rejects(self) -> None:
+    def test_missing_field_rejects_without_searching(self) -> None:
+        called = []
+
+        def verifier(values: dict[str, str]) -> dict:
+            called.append(values)
+            return {"ok": True, "sources": []}
+
         body = "### 时间\n\n2026-01-01\n\n### 人物\n\n只有两项\n"
-        decision = review_issue(body, ["提名"], 10, README_TEMPLATE)
+        decision = review_issue(body, ["提名"], 10, README_TEMPLATE, verifier)
         self.assertEqual(decision["action"], "reject")
         self.assertEqual(decision["labels_add"], [LABEL_PENDING])
         self.assertIn("地点", decision["comment"])
         self.assertIn("干了什么", decision["comment"])
+        self.assertEqual(called, [])
+
+    def test_search_no_match_rejects(self) -> None:
+        decision = review_issue(make_body(), ["提名"], 10, README_TEMPLATE, no_match)
+        self.assertEqual(decision["action"], "reject")
+        self.assertEqual(decision["labels_add"], [LABEL_PENDING])
+        self.assertFalse(decision["close"])
+        self.assertIn("没有搜索到", decision["comment"])
+
+    def test_search_error_waits_for_retry(self) -> None:
+        decision = review_issue(make_body(), ["提名"], 10, README_TEMPLATE, search_error)
+        self.assertEqual(decision["action"], "search_error")
+        self.assertEqual(decision["labels_add"], [LABEL_SEARCH_ERROR])
+        self.assertFalse(decision["close"])
+        self.assertIn("TAVILY_API_KEY", decision["comment"])
+
+    def test_result_matching_requires_person_location_and_action(self) -> None:
+        values = {
+            "时间": "2026-06-17",
+            "地点": "北京首映礼",
+            "人物": "韩红",
+            "干了什么": "在首映礼上呼吁观众支持票房",
+        }
+        relevant = {
+            "title": "韩红在北京首映礼上呼吁观众支持票房",
+            "content": "6月17日，韩红在北京首映礼上发言，呼吁观众支持票房。",
+        }
+        same_person_only = {
+            "title": "韩红参加公益活动",
+            "content": "韩红近日参加公益活动。",
+        }
+        missing_person = {
+            "title": "北京首映礼呼吁观众支持票房",
+            "content": "6月17日首映礼上呼吁观众支持票房。",
+        }
+        self.assertTrue(matches_result(values, relevant))
+        self.assertFalse(matches_result(values, same_person_only))
+        self.assertFalse(matches_result(values, missing_person))
+
+    def test_tavily_request_uses_key_and_parses_matches(self) -> None:
+        values = {
+            "时间": "2026-06-17",
+            "地点": "北京首映礼",
+            "人物": "韩红",
+            "干了什么": "在首映礼上呼吁观众支持票房",
+        }
+        captured = {}
+
+        def fake_urlopen(request, timeout):
+            captured["url"] = request.full_url
+            captured["auth"] = request.get_header("Authorization")
+            captured["keyless"] = request.get_header("X-Tavily-Access-Mode")
+            return FakeResponse(
+                {
+                    "results": [
+                        {
+                            "title": "韩红在北京首映礼上呼吁观众支持票房",
+                            "content": "6月17日，韩红在北京首映礼上发言。",
+                            "url": "https://example.org/news",
+                            "score": 0.88,
+                        }
+                    ]
+                }
+            )
+
+        with patch.dict("os.environ", {"TAVILY_API_KEY": "tvly-test"}, clear=False):
+            with patch("auto_accept.urllib.request.urlopen", side_effect=fake_urlopen):
+                result = search_tavily(values)
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["sources"][0]["url"], "https://example.org/news")
+        self.assertEqual(captured["url"], "https://api.tavily.com/search")
+        self.assertEqual(captured["auth"], "Bearer tvly-test")
+        self.assertIsNone(captured["keyless"])
+
+    def test_tavily_without_key_uses_keyless_mode(self) -> None:
+        values = {
+            "时间": "2026-06-17",
+            "地点": "北京首映礼",
+            "人物": "韩红",
+            "干了什么": "在首映礼上呼吁观众支持票房",
+        }
+        captured = {}
+
+        def fake_urlopen(request, timeout):
+            captured["keyless"] = request.headers.get("X-tavily-access-mode")
+            return FakeResponse({"results": []})
+
+        with patch.dict("os.environ", {"TAVILY_API_KEY": ""}, clear=False):
+            with patch("auto_accept.urllib.request.urlopen", side_effect=fake_urlopen):
+                result = search_tavily(values)
+
+        self.assertFalse(result["ok"])
+        self.assertEqual(captured["keyless"], "keyless")
 
     def test_privacy_is_rejected_without_echoing_it(self) -> None:
         decision = review_issue(
@@ -81,6 +221,7 @@ class AutoAcceptTests(unittest.TestCase):
             ["提名"],
             10,
             README_TEMPLATE,
+            verified,
         )
         self.assertEqual(decision["action"], "privacy")
         self.assertEqual(decision["labels_add"], [LABEL_PRIVACY])
@@ -92,12 +233,19 @@ class AutoAcceptTests(unittest.TestCase):
             ["提名"],
             10,
             README_TEMPLATE,
+            verified,
         )
         self.assertEqual(decision["action"], "reject")
         self.assertIn("网址", decision["reason"])
 
     def test_time_needs_a_number(self) -> None:
-        decision = review_issue(make_body(time_text="很久以前"), ["提名"], 10, README_TEMPLATE)
+        decision = review_issue(
+            make_body(time_text="很久以前"),
+            ["提名"],
+            10,
+            README_TEMPLATE,
+            verified,
+        )
         self.assertEqual(decision["action"], "reject")
         self.assertIn("时间", decision["reason"])
 
@@ -111,6 +259,7 @@ class AutoAcceptTests(unittest.TestCase):
             ["提名"],
             10,
             existing,
+            verified,
         )
         self.assertEqual(decision["action"], "duplicate")
         self.assertEqual(decision["labels_add"], [LABEL_DUPLICATE])
@@ -128,12 +277,19 @@ class AutoAcceptTests(unittest.TestCase):
             ["提名"],
             10,
             existing,
+            verified,
         )
         self.assertEqual(decision["action"], "accepted_existing")
         self.assertTrue(decision["close"])
 
     def test_already_accepted_label_is_skipped(self) -> None:
-        decision = review_issue(make_body(), ["提名", LABEL_ACCEPTED], 10, README_TEMPLATE)
+        decision = review_issue(
+            make_body(),
+            ["提名", LABEL_ACCEPTED],
+            10,
+            README_TEMPLATE,
+            verified,
+        )
         self.assertEqual(decision["action"], "skip")
 
     def test_pipe_is_escaped_in_row(self) -> None:
@@ -142,6 +298,7 @@ class AutoAcceptTests(unittest.TestCase):
             ["提名"],
             10,
             README_TEMPLATE,
+            verified,
         )
         self.assertEqual(decision["action"], "accepted")
         self.assertIn("北京｜上海", decision["row"])
