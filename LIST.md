@@ -4,3 +4,4 @@
 
 | 人物 | 时间 | 地点 | 提名 |
 |---|---|---|---|
+| 韩红 | 2026-06-17 | 北京《抓特务》首映礼 | [#4](https://github.com/zane-oc/cn-celebrity-public-boycott/issues/4) |
