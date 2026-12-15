@@ -1,6 +1,6 @@
 # 维护周报 2026-12-15
 
-> 自动生成于 2026-12-15T19:35:24+08:00（Asia/Shanghai）。本报告只做提醒，不自动改变档案状态。
+> 自动生成于 2026-12-15T19:39:07+08:00（Asia/Shanghai）。本报告只做提醒，不自动改变档案状态。
 
 ## 一、概览
 
@@ -10,7 +10,7 @@
 | 待审核提名（pending/） | 1 |
 | 已到期复核的档案/提名 | 0 |
 | 超过30天未更新的档案/提名 | 0 |
-| 开放 Issue | 未获取 |
+| 开放 Issue | 0 |
 
 ## 二、档案状态
 
@@ -26,11 +26,82 @@
 
 ## 四、开放 Issue 与待办
 
-未连接 GitHub API，未获取开放 Issue。
+| 标签/事项 | 数量 |
+|---|---:|
+| 待人工核查 | 0 |
+| 证据不完整 | 0 |
+| 可能重复 | 0 |
+| 隐私风险 | 0 |
+| 线索待核查 | 0 |
+| 链接待核查 | 0 |
+| 待复核 | 0 |
+| 开放超过14天 | 0 |
+
+当前没有开放 Issue。
 
 ## 五、近7天变更文件
 
+- `.github/ISSUE_TEMPLATE/01-nomination.yml`
+- `.github/ISSUE_TEMPLATE/02-evidence.yml`
+- `.github/ISSUE_TEMPLATE/03-response.yml`
+- `.github/ISSUE_TEMPLATE/04-correction.yml`
+- `.github/ISSUE_TEMPLATE/05-status-update.yml`
+- `.github/ISSUE_TEMPLATE/config.yml`
+- `.github/PULL_REQUEST_TEMPLATE.md`
+- `.github/dependabot.yml`
+- `.github/workflows/daily-monitor.yml`
+- `.github/workflows/issue-triage.yml`
+- `.github/workflows/link-check.yml`
+- `.github/workflows/repo-check.yml`
+- `.github/workflows/weekly-report.yml`
+- `.gitignore`
+- `CODE_OF_CONDUCT.md`
+- `CONTENT-LICENSE.md`
+- `CONTRIBUTING.md`
+- `INDEX.md`
 - `LICENSE`
+- `MAINTAINERS.md`
+- `Makefile`
+- `README.md`
+- `SECURITY.md`
+- `config/labels.yml`
+- `config/monitor.yml`
+- `config/statuses.yml`
+- `docs/automation.md`
+- `docs/consensus-methodology.md`
+- `docs/corrections.md`
+- `docs/evidence-standard.md`
+- `docs/maintenance.md`
+- `docs/privacy-safety.md`
+- `docs/review-standard.md`
+- `docs/rules.md`
+- `docs/status-workflow.md`
+- `evidence/README.md`
+- `evidence/index.md`
+- `pending/2026-han-hong-zou-ge-mianr.md`
+- `pending/README.md`
+- `records/README.md`
+- `reports/README.md`
+- `reports/latest.md`
+- `reports/maintenance/2026-12-15.md`
+- `reports/weekly/2026-12-15.md`
+- `requirements.txt`
+- `scripts/build_index.py`
+- `scripts/check_external_links.py`
+- `scripts/common.py`
+- `scripts/issue_triage.py`
+- `scripts/monitor_public.py`
+- `scripts/sync_labels.py`
+- `scripts/validate_repo.py`
+- `scripts/weekly_report.py`
+- `templates/README.md`
+- `templates/correction-template.md`
+- `templates/evidence-template.md`
+- `templates/nomination-template.md`
+- `templates/record-template.md`
+- `templates/response-template.md`
+- `templates/status-update-template.md`
+- `tests/test_core.py`
 
 ## 六、监控状态
 
