@@ -24,7 +24,7 @@ MARKER = "<!-- auto-accept -->"
 LABEL_NOMINATION = "提名"
 LABEL_ACCEPTED = "已自动收录"
 LABEL_PENDING = "待补充"
-LABEL_DUPLICATE = "可能重复"
+LABEL_DUPLICATE = "重复"
 LABEL_PRIVACY = "隐私风险"
 FIELDS = ["人物", "时间", "地点"]
 MAX_LENGTHS = {"人物": 80, "时间": 60, "地点": 100}
@@ -132,6 +132,7 @@ def reject(
     values: dict[str, str] | None = None,
     *,
     remove: list[str] | None = None,
+    close: bool = False,
 ) -> dict[str, Any]:
     if remove is None:
         remove = [LABEL_ACCEPTED, LABEL_PRIVACY, LABEL_DUPLICATE]
@@ -147,7 +148,7 @@ def reject(
         "comment": MARKER + "\n" + comment,
         "labels_add": labels,
         "labels_remove": remove,
-        "close": False,
+        "close": close,
         "values": values or {},
     }
 
@@ -240,10 +241,11 @@ def review_issue(body: str, labels: list[str], issue_number: int, list_text: str
             (
                 MARKER
                 + f"\n与已有条目重复：[#{row['issue']}]({repo_url()}/issues/{row['issue']})。"
-                "不再重复收录。"
+                "不再重复收录，本 Issue 自动关闭。"
             ),
             [LABEL_DUPLICATE],
             values,
+            close=True,
         )
 
     return {

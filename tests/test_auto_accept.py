@@ -78,7 +78,9 @@ class AutoAcceptTests(unittest.TestCase):
         decision = review_issue(make_body("重复人物", "2026-01-01", "北京"), ["提名"], 10, existing)
         self.assertEqual(decision["action"], "duplicate")
         self.assertEqual(decision["labels_add"], [LABEL_DUPLICATE])
+        self.assertTrue(decision["close"])
         self.assertIn("#7", decision["comment"])
+        self.assertIn("自动关闭", decision["comment"])
 
     def test_same_issue_already_listed_is_closed(self) -> None:
         existing = append_row(LIST_HEADER, make_row("同一 Issue", "2026-01-01", "北京", 10))
